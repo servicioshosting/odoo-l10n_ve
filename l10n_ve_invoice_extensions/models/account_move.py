@@ -10,7 +10,7 @@ from odoo.tools import format_date
 
 _logger = logging.getLogger(__name__)
 
-PREPRINTED_CORRELATIVE_PATTERN = re.compile('^\d{2}[-]\d{1,8}$')
+PREPRINTED_CORRELATIVE_PATTERN = re.compile('^[0-9]{2}[-][0-9]{1,8}$')
 
 
 class AccountMove(models.Model):
