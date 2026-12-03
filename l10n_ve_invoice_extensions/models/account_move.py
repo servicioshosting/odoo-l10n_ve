@@ -406,8 +406,8 @@ class AccountMove(models.Model):
             for line in self.invoice_line_ids if line.display_type == 'product'
         )
 
-        credit_notes = self.reversal_move_id.filtered(lambda n: n.posted_before)
-        debit_notes = self.debit_note_ids.filtered(lambda n: n.posted_before)
+        credit_notes = self.reversal_move_id.filtered(lambda n: n.state == 'posted')
+        debit_notes = self.debit_note_ids.filtered(lambda n: n.state == 'posted')
 
         for line in credit_notes.invoice_line_ids:
             balances_by_product_id[line.product_id.id]['quantity'] -= line.quantity
@@ -436,6 +436,10 @@ class AccountMove(models.Model):
     def button_draft(self):
         res = super().button_draft()
 
-        self.product_balance_ids.unlink()
+        by_type = self.grouped('l10n_ve_doc_type_internal_type')
+        for move in by_type.get('invoice'):
+            move.product_balance_ids.unlink()
+        for move in (by_type.get('credit_note') | by_type.get('debit_note')):
+            move._update_product_balance()
 
         return res

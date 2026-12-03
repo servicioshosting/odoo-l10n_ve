@@ -109,10 +109,10 @@
                 <label
                     for="l10n_latam_document_number"
                     style="font-weight: bold;"
-                    invisible="(not l10n_latam_use_documents or not l10n_latam_manual_document_number or not l10n_latam_manual_document_number) and (not l10n_latam_use_documents or state != 'draft')" />
+                    invisible="(not l10n_latam_use_documents or not l10n_latam_manual_document_number or not l10n_latam_manual_document_number) and (not l10n_latam_use_documents or state != 'draft' or not l10n_ve_doc_type_internal_type)" />
                 <field
                     name="l10n_latam_document_number"
-                    invisible="(not l10n_latam_use_documents or not l10n_latam_manual_document_number or not l10n_latam_manual_document_number) and (not l10n_latam_use_documents or state != 'draft')"
+                    invisible="(not l10n_latam_use_documents or not l10n_latam_manual_document_number or not l10n_latam_manual_document_number) and (not l10n_latam_use_documents or state != 'draft' or not l10n_ve_doc_type_internal_type)"
                     readonly="not l10n_latam_manual_document_number"
                     required="l10n_latam_manual_document_number" />
                 <div class="inline-block" />
