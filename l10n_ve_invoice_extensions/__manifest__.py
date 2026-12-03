@@ -5,7 +5,7 @@
     "author": "LIDALabs",
     "website": "https://lidalabs.com",
     "category": "Accountant/Accountant",
-    "version": "17.0.1.3.4",
+    "version": "17.0.1.3.5",
     "license": "LGPL-3",
     "depends": [
         # "product",

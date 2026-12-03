@@ -437,9 +437,9 @@ class AccountMove(models.Model):
         res = super().button_draft()
 
         by_type = self.grouped('l10n_ve_doc_type_internal_type')
-        for move in by_type.get('invoice'):
+        for move in by_type.get('invoice', self.env['account.move']):
             move.product_balance_ids.unlink()
-        for move in (by_type.get('credit_note') | by_type.get('debit_note')):
-            move._update_product_balance()
+        for move in (by_type.get('credit_note', self.env['account.move']) | by_type.get('debit_note', self.env['account.move'])):
+            move.affected_invoice_id.action_update_product_balance()
 
         return res
