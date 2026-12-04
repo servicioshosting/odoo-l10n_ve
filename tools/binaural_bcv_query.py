@@ -28,27 +28,27 @@ def get_bcv_rate_of_the_day(self):
 
         usd_container = soup.find(id="dolar")
         usd_value = (
-            usd_container.text.replace("\n", "").replace("USD", "").replace(",", ".").strip()
+            usd_container.text.replace("\n", "").replace("USD", "").replace(".", ",").replace(",", ".").strip()
         )
 
         eur_container = soup.find(id="euro")
         eur_value = (
-            eur_container.text.replace("\n", "").replace("EUR", "").replace(",", ".").strip()
+            eur_container.text.replace("\n", "").replace("EUR", "").replace(".", ",").replace(",", ".").strip()
         )
 
         cny_container = soup.find(id="yuan")
         cny_value = (
-            cny_container.text.replace("\n", "").replace("CNY", "").replace(",", ".").strip()
+            cny_container.text.replace("\n", "").replace("CNY", "").replace(".", ",").replace(",", ".").strip()
         )
 
         rub_container = soup.find(id="rublo")
         rub_value = (
-            rub_container.text.replace("\n", "").replace("RUB", "").replace(",", ".").strip()
+            rub_container.text.replace("\n", "").replace("RUB", "").replace(".", ",").replace(",", ".").strip()
         )
 
         try_container = soup.find(id="lira")
         try_value = (
-            try_container.text.replace("\n", "").replace("TRY", "").replace(",", ".").strip()
+            try_container.text.replace("\n", "").replace("TRY", "").replace(".", ",").replace(",", ".").strip()
         )
         return ({
             "USD": float(usd_value),
