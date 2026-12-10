@@ -7,7 +7,7 @@
     "author": "Servitepuy, C.A., binaural-dev",
     "website": "https://servicioshosting.com/",
     "category": "Accountant/Accountant",
-    "version": "17.0.0.2.0",
+    "version": "17.0.0.3.0",
     "depends": [
         "base",
         "account",
@@ -54,6 +54,7 @@
         "views/account_move.xml",
         "views/account_withholding_report_views.xml",
         "wizard/account_payment_register.xml",
+        "wizard/account_retention_create_missing_payments.xml",
         "wizard/arcv_report.xml",
         "wizard/municipal_retention_xlsx_report.xml",
         "wizard/municipal_retention_patent_report.xml",

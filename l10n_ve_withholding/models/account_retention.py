@@ -134,6 +134,10 @@ class AccountRetention(models.Model):
         "retention_id",
         help="Payments",
     )
+    has_missing_payments = fields.Boolean(
+        compute="_compute_has_missing_payments",
+        help="True when ISLR retention has lines without a linked payment.",
+    )
 
     total_invoice_amount = fields.Float(
         string="Taxable Income",
@@ -224,6 +228,18 @@ class AccountRetention(models.Model):
             ]
 
             retention.allowed_lines_move_ids = self.env["account.move"].search(domain)
+
+    @api.depends(
+        "type_retention",
+        "retention_line_ids",
+        "retention_line_ids.payment_id",
+    )
+    def _compute_has_missing_payments(self):
+        for retention in self:
+            retention.has_missing_payments = (
+                retention.type_retention == "islr"
+                and any(not line.payment_id for line in retention.retention_line_ids)
+            )
 
     @api.depends(
         "retention_line_ids.invoice_amount",
@@ -750,9 +766,32 @@ class AccountRetention(models.Model):
         """
         self.ensure_one()
 
-        if self.type_retention == 'iva':
+        if self.type_retention == "iva":
             self._create_payments_from_retention_lines()
             return self.payment_ids
+
+        if self.type_retention == "islr":
+            self._validate_islr_retention_fields()
+
+        return self._create_islr_municipal_payments_for_lines(self.retention_line_ids)
+
+    def _create_islr_municipal_payments_for_lines(self, lines):
+        """
+        Create draft ISLR/municipal retention payments for the given retention lines.
+
+        Parameters
+        ----------
+        lines : account.retention.line recordset
+            Retention lines that should get a payment.
+
+        Returns
+        -------
+        account.payment recordset
+            The payments created for the given lines.
+        """
+        self.ensure_one()
+        if not lines:
+            return self.env["account.payment"]
 
         Payment = self.env["account.payment"]
         journals = {
@@ -769,29 +808,27 @@ class AccountRetention(models.Model):
         }
         journal_id = journals[(self.type_retention, self.type)].id
 
-        if self.type_retention == "islr":
-            self._validate_islr_retention_fields()
-
         payment_type = "outbound" if self.type == "in_invoice" else "inbound"
         partner_type = "supplier" if self.type == "in_invoice" else "customer"
         payment_vals = []
 
-        for line in self.retention_line_ids:
+        for line in lines:
+            line_payment_type = payment_type
             if line.move_id.move_type == "in_refund":
-                payment_type = "inbound" if self.type == "in_invoice" else "outbound"
+                line_payment_type = "inbound" if self.type == "in_invoice" else "outbound"
             if line.move_id.move_type == "out_refund":
-                payment_type = "outbound" if self.type == "out_invoice" else "inbound"
+                line_payment_type = "outbound" if self.type == "out_invoice" else "inbound"
 
             payment_method_ref = (
                 "account.account_payment_method_manual_in"
-                if payment_type == "inbound"
+                if line_payment_type == "inbound"
                 else "account.account_payment_method_manual_out"
             )
 
             payment_vals.append(
                 {
                     "state": "draft",
-                    "payment_type": payment_type,
+                    "payment_type": line_payment_type,
                     "partner_type": partner_type,
                     "partner_id": line.move_id.partner_id.id,
                     "journal_id": journal_id,
@@ -805,13 +842,62 @@ class AccountRetention(models.Model):
                 }
             )
 
-        # payments = Payment.create(payment_vals)
         payments = self.env["account.payment"]
         for vals in payment_vals:
             payments += Payment.create(vals)
         payments.compute_retention_amount_from_retention_lines()
 
         return payments
+
+    def create_missing_payments(self):
+        """
+        Create, post and reconcile payments for ISLR lines that still have no payment_id.
+
+        Returns
+        -------
+        account.payment recordset
+            Newly created payments.
+        """
+        self.ensure_one()
+        if self.type_retention != "islr":
+            raise UserError(_("Missing payments can only be created for ISLR retentions."))
+        if self.state != "emitted":
+            raise UserError(_("Missing payments can only be created for emitted retentions."))
+
+        missing_lines = self.retention_line_ids.filtered(lambda line: not line.payment_id)
+        if not missing_lines:
+            raise UserError(_("All retention lines already have a payment."))
+
+        self._validate_islr_retention_fields()
+        payments = self._create_islr_municipal_payments_for_lines(missing_lines)
+        payments.write(
+            {
+                "retention_id": self.id,
+                "date": self.date_accounting,
+            }
+        )
+
+        for payment in payments:
+            payment.action_post()
+            if payment.partner_type == "supplier":
+                self._reconcile_supplier_payment(payment)
+            if payment.partner_type == "customer":
+                self._reconcile_customer_payment(payment)
+
+        return payments
+
+    def action_open_create_missing_payments_wizard(self):
+        self.ensure_one()
+        return {
+            "name": _("Create Missing Payments"),
+            "type": "ir.actions.act_window",
+            "res_model": "account.retention.create.missing.payments.wizard",
+            "view_mode": "form",
+            "target": "new",
+            "context": {
+                "default_retention_id": self.id,
+            },
+        }
 
     def _validate_islr_retention_fields(self):
         """
