@@ -136,7 +136,7 @@ class AccountRetention(models.Model):
     )
     has_missing_payments = fields.Boolean(
         compute="_compute_has_missing_payments",
-        help="True when ISLR retention has lines without a linked payment.",
+        help="True when an ISLR or IVA retention has lines without a linked payment.",
     )
 
     total_invoice_amount = fields.Float(
@@ -237,7 +237,7 @@ class AccountRetention(models.Model):
     def _compute_has_missing_payments(self):
         for retention in self:
             retention.has_missing_payments = (
-                retention.type_retention == "islr"
+                retention.type_retention in ("islr", "iva")
                 and any(not line.payment_id for line in retention.retention_line_ids)
             )
 
@@ -484,37 +484,52 @@ class AccountRetention(models.Model):
         for retention in self:
             if any(retention.payment_ids) or retention.type_retention != "iva":
                 continue
-            payment_vals = {
-                "retention_id": retention.id,
-                "partner_id": retention.partner_id.id,
-                "payment_type_retention": "iva",
-                "is_retention": True,
-                "currency_id": self.env.user.company_id.currency_id.id,
-            }
+            retention._create_iva_payments_for_lines(retention.retention_line_ids)
 
-            def account_retention_line_empty_recordset():
-                return self.env["account.retention.line"]
+    def _get_iva_payment_vals(self):
+        self.ensure_one()
+        return {
+            "retention_id": self.id,
+            "partner_id": self.partner_id.id,
+            "payment_type_retention": "iva",
+            "is_retention": True,
+            "currency_id": self.env.user.company_id.currency_id.id,
+        }
 
-            if retention.type == "in_invoice":
-                self._create_payments_for_iva_supplier(
-                    payment_vals, account_retention_line_empty_recordset
-                )
-            if retention.type == "out_invoice":
-                self._create_payments_for_iva_customer(
-                    payment_vals, account_retention_line_empty_recordset
-                )
+    def _create_iva_payments_for_lines(self, lines):
+        """
+        Create draft IVA retention payments for the given retention lines.
 
-    def _create_payments_for_iva_supplier(self, payment_vals, account_retention_line_empty_recordset):
+        Only lines that still have no payment are taken into account and one payment is created
+        for each document (move_id) of those lines.
+        """
+        self.ensure_one()
+        lines = lines.filtered(lambda line: not line.payment_id)
+        if not lines:
+            return self.env["account.payment"]
+        if self.type_retention != "iva":
+            raise UserError(_("IVA payments can only be created for IVA retentions."))
+        if self.type not in ("in_invoice", "out_invoice"):
+            raise UserError(
+                _("IVA retention payments can only be created for supplier or customer retentions.")
+            )
+        self._validate_retention_journals()
+        payment_vals = self._get_iva_payment_vals()
+        if self.type == "in_invoice":
+            return self._create_payments_for_iva_supplier(payment_vals, lines)
+        return self._create_payments_for_iva_customer(payment_vals, lines)
+
+    def _create_payments_for_iva_supplier(self, payment_vals, lines):
         Payment = self.env["account.payment"]
         Rate = self.env["res.currency.rate"]
+        payments = self.env["account.payment"]
         payment_vals["partner_type"] = "supplier"
         payment_vals["journal_id"] = self.env.company.iva_supplier_retention_journal_id.id
-        in_refund_lines = self.retention_line_ids.filtered(
-            lambda l: l.move_id.move_type == "in_refund"
-        )
-        in_invoice_lines = self.retention_line_ids.filtered(
-            lambda l: l.move_id.move_type == "in_invoice"
-        )
+        in_refund_lines = lines.filtered(lambda l: l.move_id.move_type == "in_refund")
+        in_invoice_lines = lines.filtered(lambda l: l.move_id.move_type == "in_invoice")
+
+        def account_retention_line_empty_recordset():
+            return self.env["account.retention.line"]
 
         in_refunds_dict = defaultdict(account_retention_line_empty_recordset)
         in_invoices_dict = defaultdict(account_retention_line_empty_recordset)
@@ -524,42 +539,45 @@ class AccountRetention(models.Model):
         for line in in_invoice_lines:
             in_invoices_dict[line.move_id] += line
 
-        for lines in in_refunds_dict.values():
-            payment_vals["payment_method_id"] = (
-                self.env.ref("account.account_payment_method_manual_in").id,
-            )
+        for group_lines in in_refunds_dict.values():
+            payment_vals["payment_method_id"] = self.env.ref(
+                "account.account_payment_method_manual_in"
+            ).id
             payment_vals["payment_type"] = "inbound"
-            payment_vals["foreign_rate"] = lines[0].foreign_currency_rate
+            payment_vals["foreign_rate"] = group_lines[0].foreign_currency_rate
             payment = Payment.create(payment_vals)
             payment.update(
                 {"foreign_inverse_rate": Rate.compute_inverse_rate(payment.foreign_rate)}
             )
-            lines.write({"payment_id": payment.id})
+            group_lines.write({"payment_id": payment.id})
             payment.compute_retention_amount_from_retention_lines()
-        for lines in in_invoices_dict.values():
-            payment_vals["payment_method_id"] = (
-                self.env.ref("account.account_payment_method_manual_out").id,
-            )
+            payments |= payment
+        for group_lines in in_invoices_dict.values():
+            payment_vals["payment_method_id"] = self.env.ref(
+                "account.account_payment_method_manual_out"
+            ).id
             payment_vals["payment_type"] = "outbound"
-            payment_vals["foreign_rate"] = lines[0].foreign_currency_rate
+            payment_vals["foreign_rate"] = group_lines[0].foreign_currency_rate
             payment = Payment.create(payment_vals)
             payment.update(
                 {"foreign_inverse_rate": Rate.compute_inverse_rate(payment.foreign_rate)}
             )
-            lines.write({"payment_id": payment.id})
+            group_lines.write({"payment_id": payment.id})
             payment.compute_retention_amount_from_retention_lines()
+            payments |= payment
+        return payments
 
-    def _create_payments_for_iva_customer(self, payment_vals, account_retention_line_empty_recordset):
+    def _create_payments_for_iva_customer(self, payment_vals, lines):
         Payment = self.env["account.payment"]
         Rate = self.env["res.currency.rate"]
+        payments = self.env["account.payment"]
         payment_vals["partner_type"] = "customer"
         payment_vals["journal_id"] = self.env.company.iva_customer_retention_journal_id.id
-        out_refund_lines = self.retention_line_ids.filtered(
-            lambda l: l.move_id.move_type == "out_refund"
-        )
-        out_invoice_lines = self.retention_line_ids.filtered(
-            lambda l: l.move_id.move_type == "out_invoice"
-        )
+        out_refund_lines = lines.filtered(lambda l: l.move_id.move_type == "out_refund")
+        out_invoice_lines = lines.filtered(lambda l: l.move_id.move_type == "out_invoice")
+
+        def account_retention_line_empty_recordset():
+            return self.env["account.retention.line"]
 
         out_refunds_dict = defaultdict(account_retention_line_empty_recordset)
         out_invoices_dict = defaultdict(account_retention_line_empty_recordset)
@@ -569,30 +587,33 @@ class AccountRetention(models.Model):
         for line in out_invoice_lines:
             out_invoices_dict[line.move_id] += line
 
-        for lines in out_refunds_dict.values():
-            payment_vals["payment_method_id"] = (
-                self.env.ref("account.account_payment_method_manual_out").id,
-            )
+        for group_lines in out_refunds_dict.values():
+            payment_vals["payment_method_id"] = self.env.ref(
+                "account.account_payment_method_manual_out"
+            ).id
             payment_vals["payment_type"] = "outbound"
-            payment_vals["foreign_rate"] = lines[0].foreign_currency_rate
+            payment_vals["foreign_rate"] = group_lines[0].foreign_currency_rate
             payment = Payment.create(payment_vals)
             payment.update(
                 {"foreign_inverse_rate": Rate.compute_inverse_rate(payment.foreign_rate)}
             )
-            lines.write({"payment_id": payment.id})
+            group_lines.write({"payment_id": payment.id})
             payment.compute_retention_amount_from_retention_lines()
-        for lines in out_invoices_dict.values():
-            payment_vals["payment_method_id"] = (
-                self.env.ref("account.account_payment_method_manual_in").id,
-            )
+            payments |= payment
+        for group_lines in out_invoices_dict.values():
+            payment_vals["payment_method_id"] = self.env.ref(
+                "account.account_payment_method_manual_in"
+            ).id
             payment_vals["payment_type"] = "inbound"
-            payment_vals["foreign_rate"] = lines[0].foreign_currency_rate
+            payment_vals["foreign_rate"] = group_lines[0].foreign_currency_rate
             payment = Payment.create(payment_vals)
             payment.update(
                 {"foreign_inverse_rate": Rate.compute_inverse_rate(payment.foreign_rate)}
             )
-            lines.write({"payment_id": payment.id})
+            group_lines.write({"payment_id": payment.id})
             payment.compute_retention_amount_from_retention_lines()
+            payments |= payment
+        return payments
 
     def action_draft(self):
         self.write({"state": "draft"})
@@ -851,7 +872,7 @@ class AccountRetention(models.Model):
 
     def create_missing_payments(self):
         """
-        Create, post and reconcile payments for ISLR lines that still have no payment_id.
+        Create, post and reconcile payments for ISLR or IVA lines that still have no payment_id.
 
         Returns
         -------
@@ -859,8 +880,10 @@ class AccountRetention(models.Model):
             Newly created payments.
         """
         self.ensure_one()
-        if self.type_retention != "islr":
-            raise UserError(_("Missing payments can only be created for ISLR retentions."))
+        if self.type_retention not in ("islr", "iva"):
+            raise UserError(
+                _("Missing payments can only be created for ISLR or IVA retentions.")
+            )
         if self.state != "emitted":
             raise UserError(_("Missing payments can only be created for emitted retentions."))
 
@@ -868,8 +891,36 @@ class AccountRetention(models.Model):
         if not missing_lines:
             raise UserError(_("All retention lines already have a payment."))
 
+        if self.type_retention == "iva":
+            return self._create_missing_iva_payments(missing_lines)
+
         self._validate_islr_retention_fields()
         payments = self._create_islr_municipal_payments_for_lines(missing_lines)
+        payments.write(
+            {
+                "retention_id": self.id,
+                "date": self.date_accounting,
+            }
+        )
+
+        for payment in payments:
+            payment.action_post()
+            if payment.partner_type == "supplier":
+                self._reconcile_supplier_payment(payment)
+            if payment.partner_type == "customer":
+                self._reconcile_customer_payment(payment)
+
+        return payments
+
+    def _create_missing_iva_payments(self, missing_lines):
+        """
+        Create, post and reconcile IVA retention payments for the given retention lines.
+
+        The lines are grouped by document, so one payment is created for each invoice that has
+        lines without a payment.
+        """
+        self.ensure_one()
+        payments = self._create_iva_payments_for_lines(missing_lines)
         payments.write(
             {
                 "retention_id": self.id,

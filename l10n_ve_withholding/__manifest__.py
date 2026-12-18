@@ -7,7 +7,7 @@
     "author": "Servitepuy, C.A., binaural-dev",
     "website": "https://servicioshosting.com/",
     "category": "Accountant/Accountant",
-    "version": "17.0.0.3.0",
+    "version": "17.0.0.4.0",
     "depends": [
         "base",
         "account",

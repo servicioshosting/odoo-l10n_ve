@@ -4,13 +4,17 @@ from odoo.exceptions import UserError
 
 class AccountRetentionCreateMissingPaymentsWizard(models.TransientModel):
     _name = "account.retention.create.missing.payments.wizard"
-    _description = "Create Missing ISLR Retention Payments"
+    _description = "Create Missing Retention Payments"
 
     retention_id = fields.Many2one(
         "account.retention",
         required=True,
         readonly=True,
         ondelete="cascade",
+    )
+    type_retention = fields.Selection(
+        related="retention_id.type_retention",
+        readonly=True,
     )
     missing_line_ids = fields.Many2many(
         "account.retention.line",
