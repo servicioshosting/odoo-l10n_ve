@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_account_retention_create_missing_payments_wizard_form" model="ir.ui.view">
+        <field name="name">account.retention.create.missing.payments.wizard.form</field>
+        <field name="model">account.retention.create.missing.payments.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Create Missing Payments">
+                <sheet>
+                    <group>
+                        <field name="type_retention" invisible="1"/>
+                        <field name="retention_id"/>
+                    </group>
+                    <div class="text-muted mb-2" invisible="type_retention != 'iva'">
+                        One payment will be created for each invoice with missing retention lines.
+                    </div>
+                    <group string="Lines without payment">
+                        <field name="missing_line_ids" nolabel="1" readonly="1">
+                            <list>
+                                <field name="move_id"/>
+                                <field
+                                    name="payment_concept_id"
+                                    column_invisible="parent.type_retention != 'islr'"
+                                />
+                                <field
+                                    name="aliquot"
+                                    column_invisible="parent.type_retention != 'iva'"
+                                />
+                                <field
+                                    name="iva_amount"
+                                    column_invisible="parent.type_retention != 'iva'"
+                                />
+                                <field name="retention_amount"/>
+                            </list>
+                        </field>
+                    </group>
+                </sheet>
+                <footer>
+                    <button
+                        name="action_confirm"
+                        string="Create Payments"
+                        type="object"
+                        class="btn-primary"
+                    />
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

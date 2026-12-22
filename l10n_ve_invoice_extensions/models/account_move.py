@@ -10,7 +10,7 @@ from odoo.tools import format_date
 
 _logger = logging.getLogger(__name__)
 
-PREPRINTED_CORRELATIVE_PATTERN = re.compile('^\d{2}[-]\d{1,8}$')
+PREPRINTED_CORRELATIVE_PATTERN = re.compile('^[0-9]{2}[-][0-9]{1,8}$')
 
 
 class AccountMove(models.Model):
@@ -406,8 +406,8 @@ class AccountMove(models.Model):
             for line in self.invoice_line_ids if line.display_type == 'product'
         )
 
-        credit_notes = self.reversal_move_ids.filtered(lambda n: n.posted_before)
-        debit_notes = self.debit_note_ids.filtered(lambda n: n.posted_before)
+        credit_notes = self.reversal_move_ids.filtered(lambda n: n.state == 'posted')
+        debit_notes = self.debit_note_ids.filtered(lambda n: n.state == 'posted')
 
         for line in credit_notes.invoice_line_ids:
             balances_by_product_id[line.product_id.id]['quantity'] -= line.quantity
@@ -436,6 +436,10 @@ class AccountMove(models.Model):
     def button_draft(self):
         res = super().button_draft()
 
-        self.product_balance_ids.unlink()
+        by_type = self.grouped('l10n_ve_doc_type_internal_type')
+        for move in by_type.get('invoice', self.env['account.move']):
+            move.product_balance_ids.unlink()
+        for move in (by_type.get('credit_note', self.env['account.move']) | by_type.get('debit_note', self.env['account.move'])):
+            move.affected_invoice_id.action_update_product_balance()
 
         return res
