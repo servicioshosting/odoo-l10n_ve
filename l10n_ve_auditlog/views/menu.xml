@@ -22,6 +22,12 @@
                 groups="base.group_no_one" />
         
         </menuitem>
+
+        <!-- 17 leftover: omitted menuitem action is not cleared on update.
+             Odoo 18 load_web_menus then browses the missing action and returns 400. -->
+        <record id="l10n_ve_auditlog_menu" model="ir.ui.menu">
+            <field name="action" eval="False"/>
+        </record>
     
     </data>
 
