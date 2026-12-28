@@ -169,33 +169,21 @@
         />
 
         <menuitem
-            action="action_generate_txt"
-            id="txt_report"
-            parent="l10n_ve_withholding.seniat_reports"
-            groups="account.group_account_manager"
-        />
-
-        <menuitem
-            id="l10n_ve_withholding.xml_retention_islr"
+            id="l10n_ve_withholding.menu_retention_report_islr"
             name="Reporte de Retenciones de ISLR"
             parent="l10n_ve_withholding.seniat_reports"
             action="action_view_withholding_islr_report"
+            groups="account.group_account_manager"
             sequence="9"
         />
 
         <menuitem
-            id="l10n_ve_withholding.txt_retention_iva"
+            id="l10n_ve_withholding.menu_retention_report_iva"
             name="Reporte de Retenciones de IVA"
             parent="l10n_ve_withholding.seniat_reports"
             action="action_view_withholding_iva_report"
+            groups="account.group_account_manager"
             sequence="9"
-        />
-
-        <menuitem
-            id="xml_retention_islr"
-            name="XML ISLR Retention"
-            parent="l10n_ve_withholding.seniat_reports"
-            action="action_retention_islr"
         />
 
         <menuitem

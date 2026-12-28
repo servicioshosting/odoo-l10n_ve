@@ -45,22 +45,22 @@ class AccountInvoiceReport(models.Model):
         "account.move.line": ["foreign_rate", "foreign_subtotal", "foreign_price_total"],
     }
 
-    @api.model
-    def _select(self):
-        """
-        This method is used to add the foreign_rate and foreign_total_billed fields to the query
+    # @api.model
+    # def _select(self):
+    #     """
+    #     This method is used to add the foreign_rate and foreign_total_billed fields to the query
 
-        Returns
-        -------
+    #     Returns
+    #     -------
 
-        type = str
-            The query with the foreign_rate and foreign_total_billed fields
+    #     type = str
+    #         The query with the foreign_rate and foreign_total_billed fields
 
-        """
-        return (
-            super()._select()
-            + ", line.foreign_currency_id, line.foreign_rate,  line.foreign_subtotal, line.foreign_price_total"
-        )
+    #     """
+    #     return (
+    #         super()._select()
+    #         + ", line.foreign_currency_id, line.foreign_rate,  line.foreign_subtotal, line.foreign_price_total"
+    #     )
 
     @api.model
     def get_view(self, view_id=None, view_type=None, **options):
